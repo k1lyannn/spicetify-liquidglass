@@ -838,3 +838,28 @@ body.lg-scrolling .lg-stage i { animation-play-state: paused !important; }
 /* page changes: short, soft cross-fade */
 ::view-transition-group(*) { animation-duration: 0.24s !important; }
 ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.2s !important; }
+
+/* =========================================================
+   Readability on bright covers (body.lg-bright from theme.js):
+   background untouched, text and icons get stronger
+   ========================================================= */
+body.lg-bright .encore-dark-theme,
+body.lg-bright [class*="encore-"][class*="-set"] {
+  --text-base: #fff !important;
+  --text-subdued: rgba(255, 255, 255, 0.86) !important;
+  --spice-subtext: rgba(255, 255, 255, 0.86) !important;
+}
+body.lg-bright .Root__main-view,
+body.lg-bright .Root__right-sidebar,
+body.lg-bright .Root__now-playing-bar,
+body.lg-bright .Root__globalNav,
+body.lg-bright .Root__nav-bar {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 14px rgba(0, 0, 0, 0.28);
+}
+body.lg-bright .Root__now-playing-bar button svg,
+body.lg-bright .Root__globalNav button svg,
+body.lg-bright .Root__right-sidebar button svg {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.4));
+}
+body.lg-bright input::placeholder { color: rgba(255, 255, 255, 0.8) !important; }
+body.lg-bright .Root__globalNav input { color: #fff !important; }

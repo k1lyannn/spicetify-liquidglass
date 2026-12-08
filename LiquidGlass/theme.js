@@ -55,6 +55,24 @@
       front = 1 - front;
     };
     if (u) img.src = u; else img.onload();
+    measure(u);
+  }
+  // Bright covers (white, grey, yellow): mark the body so user.css can make
+  // the TEXT stronger. The background itself stays exactly as bright.
+  function measure(u) {
+    if (!u) { body.classList.remove("lg-bright"); return; }
+    const m = new Image();
+    m.crossOrigin = "anonymous";
+    m.onload = () => {
+      try {
+        const c = document.createElement("canvas"); c.width = c.height = 12;
+        const g = c.getContext("2d"); g.drawImage(m, 0, 0, 12, 12);
+        const d = g.getImageData(0, 0, 12, 12).data; let L = 0;
+        for (let k = 0; k < d.length; k += 4) L += 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2];
+        body.classList.toggle("lg-bright", L / (144 * 255) > 0.5);
+      } catch (e) { body.classList.remove("lg-bright"); }
+    };
+    m.src = u;
   }
 
   // ---- Full-screen "Now Playing" card (Apple Music style) ----
