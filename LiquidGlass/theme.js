@@ -488,10 +488,12 @@
     .art{position:fixed;inset:0;display:grid;place-items:center}
     .art img{width:100%;height:100%;object-fit:contain;transition:filter .3s}
     body.show .art img{filter:brightness(.8)}
-    .drag{position:fixed;top:6px;left:44px;right:8px;height:30px;-webkit-app-region:drag;app-region:drag;z-index:2}
-    .drag:after{content:"";position:absolute;left:50%;top:9px;width:38px;height:5px;margin-left:-19px;border-radius:3px;
+    .drag{position:fixed;top:8px;left:8px;right:8px;bottom:var(--ctl,104px);-webkit-app-region:drag;app-region:drag;z-index:2}
+    body.menu-open .drag{display:none}
+    .drag:after{content:"";position:absolute;left:50%;top:2px;width:38px;height:5px;margin-left:-19px;border-radius:3px;
       background:rgba(255,255,255,.55);opacity:0;transition:opacity .25s}
     body.show .drag:after{opacity:1}
+    button,.bar,.menu,.ov{-webkit-app-region:no-drag;app-region:no-drag}
     .ov{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 14px 12px;
       background:linear-gradient(to bottom,rgba(0,0,0,.45),transparent 28%,transparent 42%,rgba(0,0,0,.75));
       opacity:0;transition:opacity .3s ease}
@@ -564,7 +566,10 @@
     d.addEventListener("mousedown", () => show(2500));
     d.documentElement.addEventListener("mouseleave", () => show(1200));
 
-    const save = () => { localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight; };
+    // the drag area stops just above the controls, so the controls stay clickable
+    const fit = () => { const o = $(".title"); if (o) B.style.setProperty("--ctl", (pip.innerHeight - o.getBoundingClientRect().top + 6) + "px"); };
+    const save = () => { localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight; fit(); };
+    setTimeout(fit, 50);
     pip.addEventListener("resize", save);
 
     $(".x").onclick = () => pip && pip.close();
@@ -577,7 +582,7 @@
     let toastT = 0;
     const toast = (t) => { const el = $(".toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 1600); };
     const menu = $(".menu");
-    const closeMenu = () => menu.classList.remove("open");
+    const closeMenu = () => { menu.classList.remove("open"); B.classList.remove("menu-open"); };
     $(".ad").onclick = async (e) => {
       e.stopPropagation();
       if (menu.classList.contains("open")) return closeMenu();
@@ -585,7 +590,7 @@
       if (!A) return;
       const ls = $(".ls");
       ls.innerHTML = '<div class="hd">Loading…</div>';
-      menu.classList.add("open");
+      menu.classList.add("open"); B.classList.add("menu-open");
       let list = [];
       try { list = await A.playlists(); } catch (err) {}
       ls.innerHTML = '<button class="row" data-liked="1"><span class="th lk">&#9829;</span><span>Liked Songs</span></button>' +
