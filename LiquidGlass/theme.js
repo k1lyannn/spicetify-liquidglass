@@ -308,10 +308,9 @@
     body.classList.add("lg-return");
     const start = performance.now();
     (function wait() {
-      const mv = document.querySelector(".Root__main-view");
-      const imgs = mv ? [...mv.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth > 0).length : 0;
-      const rows = mv ? mv.querySelectorAll('[role="row"], [data-encore-id="card"]').length : 0;
-      if (imgs >= 6 || rows >= 6 || performance.now() - start > 2500) {
+      const page = document.querySelector(".Root__main-view .main-view-container__scroll-node-child");
+      const filled = page && page.offsetHeight > innerHeight * 0.7;
+      if (filled || performance.now() - start > 1000) {
         requestAnimationFrame(() => body.classList.remove("lg-return"));
       } else setTimeout(wait, 80);
     })();
@@ -507,7 +506,13 @@
     .ctl .pp svg{width:34px;height:34px}
     .x{width:26px;height:26px;padding:6px;background:rgba(40,40,44,.5);backdrop-filter:blur(20px) saturate(180%);border:.5px solid rgba(255,255,255,.22)}
     .x:hover{background:rgba(60,60,66,.65)}
-    .x svg{width:100%;height:100%}`;
+    .x svg{width:100%;height:100%}
+    body{-webkit-app-region:drag;app-region:drag}
+    button,.bar,.grip{-webkit-app-region:no-drag;app-region:no-drag}
+    .grip{position:fixed;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;z-index:3;opacity:0;transition:opacity .25s}
+    .grip:before{content:"";position:absolute;right:5px;bottom:5px;width:9px;height:9px;
+      border-right:2px solid rgba(255,255,255,.75);border-bottom:2px solid rgba(255,255,255,.75);border-bottom-right-radius:3px}
+    body:hover .grip{opacity:1}`;
 
   let pip = null, timer = 0;
   const meta = () => { const d = Spicetify.Player.data; const it = d && (d.item || d.track); return (it && it.metadata) || {}; };
@@ -516,7 +521,7 @@
 
   async function open() {
     if (pip) { pip.close(); return; }
-    try { pip = await documentPictureInPicture.requestWindow({ width: 320, height: 320 }); }
+    try { pip = await documentPictureInPicture.requestWindow({ width: +localStorage.lgMiniW || 320, height: +localStorage.lgMiniH || 320 }); }
     catch (e) { pip = null; return; }
     const d = pip.document;
     d.title = "LiquidGlass";
@@ -528,9 +533,28 @@
       '<div class="ctl"><button class="pv" title="Previous">' + icons.prev + '</button>' +
       '<button class="pp" title="Play/Pause"></button>' +
       '<button class="nx" title="Next">' + icons.next + '</button></div></div>' +
-      '<div class="top"><button class="x" title="Close">' + icons.close + '</button></div>';
+      '<div class="top"><button class="x" title="Close">' + icons.close + '</button></div>' +
+      '<div class="grip" title="Drag to resize"></div>';
     const $ = (s) => d.querySelector(s);
     $(".x").onclick = () => pip && pip.close();
+    // resize from the corner grip; the size is remembered for next time
+    $(".grip").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const g = e.currentTarget; g.setPointerCapture(e.pointerId);
+      let lx = e.screenX, ly = e.screenY;
+      const move = (ev) => {
+        const dx = ev.screenX - lx, dy = ev.screenY - ly;
+        if (!dx && !dy) return;
+        lx = ev.screenX; ly = ev.screenY;
+        try { pip.resizeBy(dx, dy); } catch (err) {}
+      };
+      const up = () => {
+        g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up);
+        localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight;
+      };
+      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
+    });
+    pip.addEventListener("resize", () => { localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight; });
     $(".pv").onclick = () => Spicetify.Player.back();
     $(".pp").onclick = () => { Spicetify.Player.togglePlay(); setTimeout(draw, 120); };
     $(".nx").onclick = () => Spicetify.Player.next();
@@ -594,11 +618,15 @@
 (function lgPlaceholders() {
   const seen = new WeakSet();
   function scan() {
-    document.querySelectorAll('.Root__main-view [role="row"] div:empty, .Root__right-sidebar [role="row"] div:empty').forEach((el) => {
+    document.querySelectorAll(".Root__main-view div:empty, .Root__main-view span:empty, .Root__right-sidebar div:empty").forEach((el) => {
       if (seen.has(el)) return;
       seen.add(el);
       const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
       if (!m || (m[4] !== undefined && +m[4] < 0.05)) return;
+      const r = +m[1], g = +m[2], b = +m[3];
+      const greyish = Math.abs(r - g) < 14 && Math.abs(g - b) < 14 && r < 120;
+      const faintWhite = r > 200 && g > 200 && b > 200 && m[4] !== undefined && +m[4] < 0.25;
+      if (!greyish && !faintWhite) return;
       const h = el.getBoundingClientRect().height;
       if (h >= 6 && h <= 64) el.classList.add("lg-ph");
     });
