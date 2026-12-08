@@ -587,3 +587,31 @@
     }, 450);
   }, true);
 })();
+
+// Loading placeholders in song lists (the grey bars you see while scrolling
+// fast) have no stable class. Find empty bars with a fill inside rows and tag
+// them so user.css can turn them into faint glass.
+(function lgPlaceholders() {
+  const seen = new WeakSet();
+  function scan() {
+    document.querySelectorAll('.Root__main-view [role="row"] div:empty, .Root__right-sidebar [role="row"] div:empty').forEach((el) => {
+      if (seen.has(el)) return;
+      seen.add(el);
+      const m = getComputedStyle(el).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+      if (!m || (m[4] !== undefined && +m[4] < 0.05)) return;
+      const h = el.getBoundingClientRect().height;
+      if (h >= 6 && h <= 64) el.classList.add("lg-ph");
+    });
+  }
+  let t = 0;
+  document.addEventListener("scroll", () => { if (!t) t = setTimeout(() => { t = 0; scan(); }, 60); }, true);
+  setInterval(scan, 1500);
+})();
+
+// Videos (Canvas in the side panel etc.) stay invisible until their first
+// frame plays, then fade in, instead of flashing black.
+document.addEventListener("playing", (e) => {
+  if (e.target && e.target.tagName === "VIDEO") e.target.classList.add("lg-vready");
+}, true);
+// videos that already had a frame before the theme loaded
+setInterval(() => document.querySelectorAll("video:not(.lg-vready)").forEach((v) => { if (v.readyState >= 2) v.classList.add("lg-vready"); }), 500);

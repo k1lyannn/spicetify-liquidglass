@@ -873,3 +873,19 @@ body.lg-return .Root__main-view .main-view-container {
   transform: translateY(8px) scale(0.995);
   transition: none;
 }
+
+/* Loading bars in song lists: faint glass instead of dark blocks */
+.lg-ph {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  background-image: none !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+/* Side panel / page switches: old view fades out quickly, then the new one
+   fades in, so two see-through panels never overlap */
+::view-transition-old(*) { animation-duration: 0.12s !important; }
+::view-transition-new(*) { animation-duration: 0.22s !important; animation-delay: 0.06s !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation-delay: 0s !important; animation-duration: 0.2s !important; }
+/* Canvas / side-panel videos fade in once playing (theme.js) */
+.Root__right-sidebar video, .Root__cinema-view video { transition: opacity 0.45s ease; }
+.Root__right-sidebar video:not(.lg-vready), .Root__cinema-view video:not(.lg-vready) { opacity: 0 !important; }
