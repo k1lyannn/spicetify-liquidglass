@@ -295,9 +295,27 @@
     mq = requestAnimationFrame(() => {
       mq = 0;
       const c = !!document.querySelector(".Root__cinema-view");
-      if (c !== lastCinema) { lastCinema = c; tick(); setTimeout(tick, 120); setTimeout(tick, 400); }
+      if (c !== lastCinema) {
+        if (lastCinema && !c) fadeBackIn();
+        lastCinema = c; tick(); setTimeout(tick, 120); setTimeout(tick, 400);
+      }
     });
   }).observe(document.body, { childList: true, subtree: true });
+  // Leaving cinema/full screen: Spotify rebuilds the page behind it, which
+  // pops in piece by piece. Hide the page until most of it has drawn
+  // (or 2.5 s), then fade it in as one.
+  function fadeBackIn() {
+    body.classList.add("lg-return");
+    const start = performance.now();
+    (function wait() {
+      const mv = document.querySelector(".Root__main-view");
+      const imgs = mv ? [...mv.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth > 0).length : 0;
+      const rows = mv ? mv.querySelectorAll('[role="row"], [data-encore-id="card"]').length : 0;
+      if (imgs >= 6 || rows >= 6 || performance.now() - start > 2500) {
+        requestAnimationFrame(() => body.classList.remove("lg-return"));
+      } else setTimeout(wait, 80);
+    })();
+  }
   document.addEventListener("fullscreenchange", () => { tick(); setTimeout(tick, 150); });
   addEventListener("resize", () => setTimeout(tick, 60));
 })();
