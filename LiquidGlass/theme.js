@@ -94,9 +94,18 @@
   function sharpenCovers() {
     document.querySelectorAll('img[src*="ab67616d00001e02"], img[src*="ab67616d0000b273"]').forEach((img) => {
       if (img.closest("#lg-np") || img.getBoundingClientRect().width < 280) return;
+      if (img.dataset.lgTried) return;
       const hr = hiRes(img.src);
-      if (img.srcset) img.removeAttribute("srcset");
-      if (hr !== img.src) img.src = hr;
+      if (hr === img.src) return;
+      img.dataset.lgTried = "1";
+      // some albums have no full-size file: go back to Spotify's own image
+      const orig = img.src, origSet = img.getAttribute("srcset");
+      img.addEventListener("error", () => {
+        if (origSet) img.setAttribute("srcset", origSet);
+        img.src = orig;
+      }, { once: true });
+      if (origSet) img.removeAttribute("srcset");
+      img.src = hr;
     });
   }
 

@@ -810,3 +810,9 @@ body.lg-sl-ui #SpicyLyricsPage .NowBar .MediaBox { --ArtworkBrightness: 0.75 !im
   border-bottom: 1px solid var(--lg-stroke) !important;
   box-shadow: none !important;
 }
+
+/* Player bar: no lyrics buttons (Spotify's and Spicy Lyrics') */
+.Root__now-playing-bar [data-testid="lyrics-button"],
+.Root__now-playing-bar button[aria-label*="Spicy" i],
+.Root__now-playing-bar button[title*="Spicy" i],
+.Root__now-playing-bar button[aria-label="Lyrics"] { display: none !important; }
