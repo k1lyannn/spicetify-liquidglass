@@ -509,10 +509,16 @@
     .x svg{width:100%;height:100%}
     body{-webkit-app-region:drag;app-region:drag}
     button,.bar,.grip{-webkit-app-region:no-drag;app-region:no-drag}
-    .grip{position:fixed;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;z-index:3;opacity:0;transition:opacity .25s}
-    .grip:before{content:"";position:absolute;right:5px;bottom:5px;width:9px;height:9px;
-      border-right:2px solid rgba(255,255,255,.75);border-bottom:2px solid rgba(255,255,255,.75);border-bottom-right-radius:3px}
-    body:hover .grip{opacity:1}`;
+    .edge{position:fixed;z-index:3;-webkit-app-region:no-drag;app-region:no-drag}
+    .edge.r{top:0;right:0;width:14px;height:100%;cursor:ew-resize}
+    .edge.b{left:0;bottom:0;width:100%;height:14px;cursor:ns-resize}
+    .edge.rb{right:0;bottom:0;width:40px;height:40px;cursor:nwse-resize;z-index:4}
+    .edge.rb:before{content:"";position:absolute;right:7px;bottom:7px;width:11px;height:11px;opacity:0;transition:opacity .25s;
+      border-right:2.5px solid rgba(255,255,255,.85);border-bottom:2.5px solid rgba(255,255,255,.85);border-bottom-right-radius:4px}
+    body:hover .edge.rb:before{opacity:1}
+    .sz{display:flex;gap:6px}
+    .sz button{width:26px;height:26px;padding:0;font:600 16px/1 inherit;background:rgba(40,40,44,.5);backdrop-filter:blur(20px) saturate(180%);border:.5px solid rgba(255,255,255,.22)}
+    .sz button:hover{background:rgba(60,60,66,.65)}`;
 
   let pip = null, timer = 0;
   const meta = () => { const d = Spicetify.Player.data; const it = d && (d.item || d.track); return (it && it.metadata) || {}; };
@@ -533,27 +539,36 @@
       '<div class="ctl"><button class="pv" title="Previous">' + icons.prev + '</button>' +
       '<button class="pp" title="Play/Pause"></button>' +
       '<button class="nx" title="Next">' + icons.next + '</button></div></div>' +
-      '<div class="top"><button class="x" title="Close">' + icons.close + '</button></div>' +
-      '<div class="grip" title="Drag to resize"></div>';
+      '<div class="top"><button class="x" title="Close">' + icons.close + '</button>' +
+      '<div class="sz"><button class="sm" title="Smaller">&minus;</button><button class="lg" title="Bigger">+</button></div></div>' +
+      '<div class="edge r"></div><div class="edge b"></div><div class="edge rb" title="Drag to resize"></div>';
     const $ = (s) => d.querySelector(s);
     $(".x").onclick = () => pip && pip.close();
-    // resize from the corner grip; the size is remembered for next time
-    $(".grip").addEventListener("pointerdown", (e) => {
+    // resizing: drag the right edge, bottom edge or corner, or use - / +.
+    // Each move sets the absolute size, so a dropped frame never drifts.
+    const save = () => { localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight; };
+    const clampSz = (v) => Math.max(200, Math.min(900, Math.round(v)));
+    d.querySelectorAll(".edge").forEach((h) => h.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      const g = e.currentTarget; g.setPointerCapture(e.pointerId);
-      let lx = e.screenX, ly = e.screenY;
+      h.setPointerCapture(e.pointerId);
+      const sx = e.screenX, sy = e.screenY, w0 = pip.outerWidth, h0 = pip.outerHeight;
+      const doX = !h.classList.contains("b"), doY = !h.classList.contains("r");
+      let raf = 0, nx = 0, ny = 0;
       const move = (ev) => {
-        const dx = ev.screenX - lx, dy = ev.screenY - ly;
-        if (!dx && !dy) return;
-        lx = ev.screenX; ly = ev.screenY;
-        try { pip.resizeBy(dx, dy); } catch (err) {}
+        nx = ev.screenX; ny = ev.screenY;
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          try { pip.resizeTo(doX ? clampSz(w0 + nx - sx) : w0, doY ? clampSz(h0 + ny - sy) : h0); } catch (err) {}
+        });
       };
-      const up = () => {
-        g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up);
-        localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight;
-      };
-      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
-    });
+      const up = () => { h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); save(); };
+      h.addEventListener("pointermove", move);
+      h.addEventListener("pointerup", up);
+    }));
+    const step = (k) => { try { const n = clampSz(Math.max(pip.outerWidth, pip.outerHeight) * k); pip.resizeTo(n, n); } catch (err) {} setTimeout(save, 100); };
+    $(".sm").onclick = () => step(0.8);
+    $(".lg").onclick = () => step(1.25);
     pip.addEventListener("resize", () => { localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight; });
     $(".pv").onclick = () => Spicetify.Player.back();
     $(".pp").onclick = () => { Spicetify.Player.togglePlay(); setTimeout(draw, 120); };
