@@ -1,0 +1,812 @@
+/* =========================================================
+   Liquid Glass: Apple Music-inspired translucent Spotify
+   Blurred cover-art backdrop (theme.js) + frosted panels
+   ========================================================= */
+
+:root {
+  --lg-font: "SF Pro Display", "SF Pro Text", -apple-system, "Segoe UI Variable Display",
+    "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --lg-panel: rgba(28, 28, 30, 0.24);          /* frosted panel tint      */
+  --lg-panel-strong: rgba(36, 36, 38, 0.72);   /* menus, popovers         */
+  --lg-fill: rgba(255, 255, 255, 0.06);        /* cards, inputs           */
+  --lg-fill-hover: rgba(255, 255, 255, 0.11);
+  --lg-stroke: rgba(255, 255, 255, 0.09);      /* hairline border         */
+  --lg-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.10); /* top highlight   */
+  --lg-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  --lg-blur: blur(40px) saturate(240%);
+  --lg-radius: 16px;
+  --lg-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  --encore-title-font-stack: var(--lg-font) !important;
+  --encore-body-font-stack: var(--lg-font) !important;
+  --encore-variable-font-stack: var(--lg-font) !important;
+}
+
+body, input, button, textarea { font-family: var(--lg-font) !important; }
+body { -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+
+/* ---------- Backdrop: blurred album art behind everything ---------- */
+html { background: transparent !important; } /* the backdrop paints the colour */
+body, .Root, .Root__top-container { background: transparent !important; }
+
+/* Spicy Lyrics-style: three copies of the cover, blurred, slowly rotating.
+   Drawn small then scaled up, so the blur stays cheap for the GPU. */
+#lg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(circle at 20% 20%, #4a1a33 0%, transparent 55%),
+    radial-gradient(circle at 80% 70%, #182a52 0%, transparent 55%), #0b0b0d;
+}
+.lg-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30vmax;
+  height: 30vmax;
+  margin: -15vmax 0 0 -15vmax;
+  transform: scale(4.4);
+  filter: blur(16px) saturate(2.6) brightness(0.86) contrast(1.08);
+  opacity: 0;
+  transition: opacity 1.2s var(--lg-ease), filter 0.8s var(--lg-ease);
+}
+.lg-stage.lg-front { opacity: 1; }
+.lg-stage i {
+  position: absolute;
+  background-size: cover;
+  background-position: center;
+  will-change: transform;
+}
+.lg-stage i:nth-child(1) { width: 150%; height: 150%; left: -25%; top: -25%; animation: lg-spin 70s linear infinite; }
+.lg-stage i:nth-child(2) { width: 75%; height: 75%; left: -12%; top: -14%; border-radius: 50%; animation: lg-spin 48s linear infinite reverse; }
+.lg-stage i:nth-child(3) { width: 70%; height: 70%; right: -14%; bottom: -12%; border-radius: 50%; animation: lg-spin 36s linear infinite; }
+@keyframes lg-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .lg-stage i { animation: none; } }
+
+.lg-tint {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.22) 100%);
+  transition: background 0.8s var(--lg-ease);
+}
+
+/* Canvas video (cinema mode): sharp, full-bleed, replaces the blobs */
+#lg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.8s var(--lg-ease);
+}
+body.lg-canvas #lg-video { opacity: 1; }
+body.lg-canvas .lg-stage { opacity: 0 !important; }
+body.lg-canvas .lg-tint {
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), transparent 22%, transparent 65%, rgba(0, 0, 0, 0.6));
+}
+
+
+.lg-cover-hide { opacity: 0 !important; transition: opacity 0.5s var(--lg-ease); pointer-events: none; }
+
+/* ---------- Make Spotify's own surfaces see-through ---------- */
+.encore-dark-theme,
+.encore-dark-theme .encore-base-set {
+  --background-base: transparent !important;
+  --background-highlight: var(--lg-fill) !important;
+  --background-press: rgba(255, 255, 255, 0.04) !important;
+  --background-elevated-base: rgba(255, 255, 255, 0.08) !important;
+  --background-elevated-highlight: rgba(255, 255, 255, 0.13) !important;
+  --background-elevated-press: rgba(255, 255, 255, 0.05) !important;
+  --background-tinted-base: rgba(255, 255, 255, 0.07) !important;
+  --background-tinted-highlight: rgba(255, 255, 255, 0.12) !important;
+  --background-tinted-press: rgba(255, 255, 255, 0.05) !important;
+  --decorative-subdued: var(--lg-stroke) !important;
+  --essential-bright-accent: var(--spice-button) !important;
+  --text-bright-accent: var(--spice-button) !important;
+}
+.encore-dark-theme .encore-bright-accent-set {
+  --background-base: var(--spice-button) !important;
+  --background-highlight: var(--spice-button-active) !important;
+  --background-press: var(--spice-button) !important;
+  --text-base: #fff !important;
+}
+
+/* ---------- Panels: sidebar, main view, right sidebar ---------- */
+.Root__nav-bar,
+.Root__main-view,
+.Root__right-sidebar > *:not(:empty) {
+  background: var(--lg-panel) !important;
+  border: 1px solid var(--lg-stroke);
+  border-radius: var(--lg-radius) !important;
+  box-shadow: var(--lg-sheen), var(--lg-shadow);
+  overflow: hidden;
+}
+.Root__nav-bar *, .main-view-container, .main-view-container__scroll-node-child,
+.main-yourLibraryX-library, .main-yourLibraryX-header { background-color: transparent; }
+
+/* Header colour wash Spotify paints behind playlists: soften it into the glass */
+/* playlist colour fades out downwards into the album backdrop: no hard band */
+.main-entityHeader-backgroundColor {
+  opacity: 0.3 !important;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.5) 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.5) 55%, transparent 100%);
+}
+.main-actionBarBackground-background { display: none !important; }
+.main-home-homeHeader,
+.main-entityHeader-overlay { opacity: 0.35 !important; }
+.main-entityHeader-background { opacity: 0.4 !important; }
+
+/* Sticky top bar that appears when you scroll: real frosted glass */
+.main-topBar-background {
+  background: rgba(28, 28, 30, 0.55) !important;
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  border-bottom: 1px solid var(--lg-stroke);
+}
+.main-topBar-overlay { background: transparent !important; }
+
+/* Global top nav (search bar row) */
+.Root__globalNav, .global-nav { background: transparent !important; }
+.Root__globalNav input,
+.main-globalNav-searchInputContainer input,
+[data-testid="search-input"] {
+  background: var(--lg-fill) !important;
+  border: 1px solid var(--lg-stroke) !important;
+  border-radius: 999px !important;
+  box-shadow: var(--lg-sheen) !important;
+}
+
+/* ---------- Now-playing bar: floating glass pill ---------- */
+.Root__now-playing-bar {
+  background: var(--lg-panel) !important;
+  border: 1px solid var(--lg-stroke);
+  border-radius: 20px !important;
+  box-shadow: var(--lg-sheen), var(--lg-shadow);
+  margin: 0 8px 8px;
+  overflow: hidden;
+}
+.Root__now-playing-bar footer, .main-nowPlayingBar-nowPlayingBar,
+.main-nowPlayingBar-container { background: transparent !important; border: 0 !important; }
+.main-nowPlayingWidget-coverArt .cover-art,
+.main-nowPlayingWidget-coverArt img { border-radius: 8px !important; }
+
+/* Progress + volume bars: thin, pill shaped, accent fill */
+.x-progressBar-progressBarBg { --bg-color: rgba(255, 255, 255, 0.18) !important; border-radius: 99px; }
+.progress-bar { --fg-color: var(--spice-text) !important; }
+.playback-bar:hover .progress-bar,
+.volume-bar:hover .progress-bar { --fg-color: var(--spice-button) !important; }
+
+/* Play buttons: accent circle with soft glow */
+.main-playButton-PlayButton button span,
+[data-testid="play-button"] span[class*="ButtonInner"] {
+  box-shadow: 0 6px 20px rgba(var(--spice-rgb-button), 0.45);
+}
+
+/* ---------- Cards, rows, images ---------- */
+.main-card-card {
+  background: var(--lg-fill) !important;
+  border: 1px solid var(--lg-stroke);
+  border-radius: 14px !important;
+  box-shadow: var(--lg-sheen);
+  transition: background 0.25s var(--lg-ease), transform 0.25s var(--lg-ease);
+}
+.main-card-card:hover { background: var(--lg-fill-hover) !important; transform: translateY(-2px); }
+.main-card-card .main-image-image,
+.main-cardImage-imageWrapper, .main-cardImage-image { border-radius: 10px !important; }
+.main-entityHeader-image, .main-entityHeader-imageContainer img { border-radius: 12px !important; }
+
+.main-trackList-trackListRow { border-radius: 10px !important; }
+.main-trackList-trackListRow:hover,
+.main-trackList-trackListRow[aria-selected="true"] { background: var(--lg-fill-hover) !important; }
+.main-trackList-trackListHeader { background: transparent !important; }
+
+/* Library list items in sidebar */
+.main-yourLibraryX-listItem [role="group"], .main-yourLibraryX-listItemGroup > div { border-radius: 10px; }
+.main-yourLibraryX-listItem img, .main-yourLibraryX-listItem .main-image-image { border-radius: 8px !important; }
+
+/* Chips (Playlists / Artists / Albums filters) */
+.main-yourLibraryX-filterArea button span, .search-searchCategory-categoryGrid button span {
+  border: 1px solid var(--lg-stroke);
+}
+
+/* ---------- Menus, tooltips, dialogs: strong glass ---------- */
+.main-contextMenu-menu,
+#context-menu ul,
+.main-contextMenu-tippy,
+.main-trackCreditsModal-container,
+.GenericModal > div {
+  background: var(--lg-panel-strong) !important;
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  border: 1px solid var(--lg-stroke) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--lg-sheen), 0 20px 60px rgba(0, 0, 0, 0.5) !important;
+}
+.main-contextMenu-menuItemButton { border-radius: 8px !important; }
+.main-contextMenu-menuItemButton:hover { background: var(--lg-fill-hover) !important; }
+
+/* ---------- Scrollbars: thin iOS-style ---------- */
+.os-scrollbar-handle { background: rgba(255, 255, 255, 0.22) !important; border-radius: 99px !important; }
+.os-scrollbar-handle:hover { background: rgba(255, 255, 255, 0.35) !important; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 99px; }
+
+/* Panel resize handles: no hard lines between panels */
+.LayoutResizer__resize-bar { opacity: 0; }
+
+/* =========================================================
+   Cinema mode (expanded Now Playing): clear, backdrop shows
+   ========================================================= */
+.Root__cinema-view,
+.Root__cinema-view [style*="cinema-mode"],
+.Root__lyrics-cinema,
+.Root__lyrics-cinema [style*="cinema-mode"] {
+  --cinema-mode-bg-color-from: transparent !important;
+  --cinema-mode-bg-color-to: transparent !important;
+  --background-noise: none !important;
+}
+.Root__cinema-view, .Root__lyrics-cinema {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+/* Info cards under the cover (About the artist, Credits): glass */
+.Root__cinema-view section,
+.Root__cinema-view [class*="main-nowPlayingView-section"] {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid var(--lg-stroke);
+  border-radius: var(--lg-radius) !important;
+  box-shadow: var(--lg-sheen);
+}
+/* Over a playing video: no glass boxes, just floating content */
+body.lg-canvas .Root__cinema-view section,
+body.lg-canvas .Root__cinema-view [class*="main-nowPlayingView-section"] {
+  background-color: rgba(0, 0, 0, 0.25) !important;
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+}
+/* Side panels go lighter while cinema mode is open, so the scene dominates */
+body.lg-cinema .Root__nav-bar,
+body.lg-cinema .Root__now-playing-bar { background: rgba(20, 20, 22, 0.28) !important; }
+body.lg-canvas .Root__now-playing-bar {
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+}
+
+/* =========================================================
+   Lyrics: Spicy Lyrics feel (big, bold, focus on current line)
+   ========================================================= */
+[style*="--lyrics-color"],
+[data-testid="lyrics-container"],
+.Root__lyrics-cinema {
+  --lyrics-color-active: #ffffff !important;
+  --lyrics-color-inactive: rgba(255, 255, 255, 0.36) !important;
+  --lyrics-color-passed: rgba(255, 255, 255, 0.55) !important;
+  --lyrics-color-background: transparent !important;
+  --lyrics-color-messaging: rgba(255, 255, 255, 0.7) !important;
+  background-color: transparent !important;
+}
+body.lg-lyrics .Root__main-view { background: rgba(10, 10, 12, 0.12) !important; }
+body.lg-lyrics .main-entityHeader-backgroundColor,
+body.lg-lyrics .main-actionBarBackground-background { display: none; }
+
+div:has(> .lyrics-lyricsContent-text) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  transform-origin: left center;
+  transition: color 0.3s var(--lg-ease), opacity 0.3s var(--lg-ease),
+    filter 0.4s var(--lg-ease), transform 0.4s var(--lg-ease), text-shadow 0.4s;
+}
+/* line states (Spotify's internal names; harmless if they change) */
+.SOT5gG00YqnGQ4uR7PwQ { transform: scale(1.04); text-shadow: 0 0 28px rgba(255, 255, 255, 0.35); }
+.l_p6nU70V4sJ7XaycCp3, .y45YX8smwP4lW13IQulz { filter: blur(1.2px); }
+.l_p6nU70V4sJ7XaycCp3:hover, .y45YX8smwP4lW13IQulz:hover { filter: none; }
+
+/* Cinema mode: Spotify writes the cover colour inline onto the view
+   (--background-base etc.). Force our see-through values over it. */
+[style*="--cinema-mode-bg-color-from"],
+.Root__cinema-view [style*="--background-base"] {
+  --background-base: transparent !important;
+  --background-highlight: var(--lg-fill) !important;
+  --background-press: rgba(255, 255, 255, 0.04) !important;
+  --background-elevated-base: rgba(255, 255, 255, 0.08) !important;
+  --background-elevated-highlight: rgba(255, 255, 255, 0.13) !important;
+  --background-tinted-base: rgba(255, 255, 255, 0.07) !important;
+  --background-tinted-highlight: rgba(255, 255, 255, 0.12) !important;
+  --cinema-mode-bg-color-from: transparent !important;
+  --cinema-mode-bg-color-to: transparent !important;
+  background-color: transparent !important;
+}
+/* the painted layers themselves (Spotify internal names, current version) */
+.f5IimFOcWI6VZcJ1ilua {
+  background: transparent !important;
+}
+
+/* Cinema mode is see-through now, so hide what Spotify normally covers
+   underneath it: the top search bar and the right sidebar panel
+   (unless the sidebar is deliberately open beside cinema). */
+/* theme.js only sets these when the element really sits under cinema
+   mode, and never in full screen */
+body.lg-hide-side .Root__right-sidebar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.3s var(--lg-ease);
+}
+/* Related videos strip: no hard full-width band */
+body.lg-cinema .Root__cinema-view section {
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Spotify's panel animations (View Transitions) take a frozen snapshot of
+   the page; keep the moving backdrop out of it so it stays live and steady. */
+#lg-backdrop { view-transition-name: lg-backdrop; }
+::view-transition-group(lg-backdrop) { z-index: -1; animation: none !important; }
+::view-transition-old(lg-backdrop) { display: none; }
+::view-transition-new(lg-backdrop) { animation: none !important; }
+
+/* Full screen / cinema with controls hidden: no glass box behind the
+   song title; it comes back when you move the mouse (controls return). */
+body:has(.Root__cinema-view--controls-hidden) .Root__now-playing-bar {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: background 0.3s var(--lg-ease), border-color 0.3s var(--lg-ease), box-shadow 0.3s var(--lg-ease);
+}
+
+/* Top bar (home, search, profile): a little breathing room from the top edge */
+.Root__globalNav > * { transform: scale(0.84); transform-origin: center; } /* level with the window "…" button, gap above */
+
+/* Cinema mode: push "Related music videos" just below the fold, so the
+   cover has the screen to itself but you can still scroll down to it */
+.JMBrYteJ5gh_i6Z73GRT { margin-top: 110px !important; }
+
+/* Cinema mode (Spotify only renders .Root__cinema-view while it's open):
+   hide the search bar underneath, except in real full screen */
+body:has(.Root__cinema-view) .Root__globalNav > *:not(:has(.Root__cinema-view, video, img[src*="i.scdn.co"], input, form, [role="search"])) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* =========================================================
+   Dropdowns & popovers: iOS-style Liquid Glass (readable)
+   One frosted layer on the outer box; everything inside clear.
+   ========================================================= */
+:root {
+  --lg-menu-tint: rgba(30, 30, 34, 0.62);
+  --lg-menu-blur: blur(48px) saturate(200%) brightness(0.9);
+}
+.tippy-box,
+[data-tippy-root] > div:not(.tippy-box) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 40%),
+    var(--lg-menu-tint) !important;
+  -webkit-backdrop-filter: var(--lg-menu-blur) !important;
+  backdrop-filter: var(--lg-menu-blur) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 20px !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),      /* top specular edge  */
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),     /* soft bottom edge   */
+    0 24px 64px rgba(0, 0, 0, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.25) !important;
+  overflow: hidden;
+  color: #fff;
+  --background-base: transparent !important;
+  --background-elevated-base: transparent !important;
+  --background-elevated-highlight: rgba(255, 255, 255, 0.12) !important;
+  --background-highlight: rgba(255, 255, 255, 0.12) !important;
+  --background-tinted-base: rgba(255, 255, 255, 0.08) !important;
+}
+/* inner layers: no second blur or box */
+.tippy-box *:not(img):not(button):not([role="menuitem"]):not(svg):not(path),
+.tippy-box .main-contextMenu-menu,
+.tippy-box ul[role="menu"] {
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+.tippy-box .main-contextMenu-menu, .tippy-box ul[role="menu"] { border: 0 !important; padding: 6px !important; }
+.tippy-box .tippy-arrow { display: none; }
+
+/* rows: rounded highlight like iOS menus, crisp text */
+.tippy-box .main-contextMenu-menuItemButton,
+.tippy-box [role="menuitem"] {
+  border-radius: 12px !important;
+  color: #fff !important;
+  background-color: transparent !important;
+  transition: background-color 0.15s var(--lg-ease);
+}
+.tippy-box .main-contextMenu-menuItemButton:hover,
+.tippy-box [role="menuitem"]:hover,
+.tippy-box [role="menuitem"]:focus-visible {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+}
+.tippy-box .main-contextMenu-menuItemLabel { font-weight: 500; letter-spacing: -0.01em; }
+.tippy-box .main-contextMenu-dividerAfter::after,
+.tippy-box .main-contextMenu-dividerBefore::before,
+.tippy-box hr { border-color: rgba(255, 255, 255, 0.1) !important; background-color: rgba(255, 255, 255, 0.1) !important; }
+.tippy-box img { border-radius: 8px; }
+
+/* Home: no grey colour wash behind the recently played tiles */
+.main-home-homeHeader { display: none !important; }
+
+/* Smoother full screen / cinema switches */
+#lg-backdrop { contain: strict; }
+body.lg-resizing .lg-stage i { animation-play-state: paused; }
+body.lg-resizing .lg-stage, body.lg-resizing #lg-video { transition: none !important; }
+::view-transition-group(*) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.26s; }
+
+/* Same Liquid Glass for the search dropdown and Spotify's other pop-up
+   windows (credits, dialogs). Internal names are for the current version. */
+.oLoUBCwTyrVZ33Z007wH,                       /* search dropdown */
+.c_U0L0rR4yHeumbwIAni,                       /* search: panel that slides under */
+.cyTEAeniAIM94R_AKYJV,                       /* small dialogs */
+.main-trackCreditsModalV2-container,
+[role="dialog"]:has([data-testid="search-modal-input"]):not(:has(.oLoUBCwTyrVZ33Z007wH)) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 40%),
+    var(--lg-menu-tint) !important;
+  -webkit-backdrop-filter: var(--lg-menu-blur) !important;
+  backdrop-filter: var(--lg-menu-blur) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 20px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+  overflow: hidden;
+  --background-base: transparent !important;
+  --background-elevated-base: rgba(255, 255, 255, 0.08) !important;
+  --background-elevated-highlight: rgba(255, 255, 255, 0.14) !important;
+  --background-highlight: rgba(255, 255, 255, 0.12) !important;
+}
+.c_U0L0rR4yHeumbwIAni { margin-top: 6px !important; }
+/* search field inside the dropdown: a glass pill */
+[data-testid="search-modal-input"] {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px !important;
+}
+/* result rows: rounded iOS highlight */
+[data-testid="search-modal-results"] [role="option"] { border-radius: 12px !important; }
+[data-testid="search-modal-results"] [role="option"]:hover,
+[data-testid="search-modal-results"] [role="option"][aria-selected="true"] {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Top bar stacks above the page again (its dropdown was going underneath) */
+.Root__globalNav { z-index: 50 !important; }
+/* in cinema: the bar's empty area lets clicks through to cinema's buttons */
+body:has(.Root__cinema-view) .Root__globalNav { pointer-events: none !important; }
+body:has(.Root__cinema-view) .Root__globalNav > *:has(input, form, [role="search"]) { pointer-events: auto !important; }
+
+/* Search dropdown: Liquid Glass (outer box only; inside stays clear) */
+.lg-pop {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 40%),
+    var(--lg-menu-tint) !important;
+  -webkit-backdrop-filter: var(--lg-menu-blur) !important;
+  backdrop-filter: var(--lg-menu-blur) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 20px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 24px 64px rgba(0, 0, 0, 0.5) !important;
+  overflow: hidden;
+  --background-base: transparent !important;
+  --background-elevated-base: transparent !important;
+  --background-elevated-highlight: rgba(255, 255, 255, 0.14) !important;
+  --background-highlight: rgba(255, 255, 255, 0.14) !important;
+}
+.lg-pop .lg-pop { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 0 !important; box-shadow: none !important; }
+.lg-pop [role="option"], .lg-pop [role="row"], .lg-pop li > div { border-radius: 12px; }
+
+/* Lyrics + Canvas (Spicy Lyrics style): the Canvas plays behind the lyrics,
+   softly blurred and dimmed so the text stays easy to read */
+body.lg-lyrics.lg-canvas #lg-video {
+  filter: blur(6px) brightness(0.55) saturate(1.2);
+  transform: scale(1.06);
+}
+body.lg-lyrics.lg-canvas .lg-tint {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.15) 30%, rgba(0, 0, 0, 0.55) 100%);
+}
+body.lg-lyrics.lg-canvas div:has(> .lyrics-lyricsContent-text) { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
+
+/* Cinema / full screen: only the search box + home button take clicks;
+   the rest of the top bar lets clicks through to cinema's own icons */
+body:has(.Root__cinema-view) .Root__globalNav * { pointer-events: none !important; }
+body:has(.Root__cinema-view) .Root__globalNav > *:has(input, form, [role="search"]) :is(input, form, form *, a, button, button *) {
+  pointer-events: auto !important;
+}
+body:has(.Root__cinema-view) .Root__globalNav > *:has(input, form, [role="search"]) { pointer-events: none !important; }
+/* ...and the search dropdown stays clickable in cinema too */
+body:has(.Root__cinema-view) .Root__globalNav :is(.lg-pop, .lg-pop *) { pointer-events: auto !important; }
+
+/* Cleaner lyrics: no underline on hover, just bring the line into focus */
+div:has(> .lyrics-lyricsContent-text):hover { text-decoration: none !important; }
+body.lg-lyrics .Root__lyrics-cinema ::-webkit-scrollbar,
+body.lg-lyrics [data-testid="lyrics-container"] ::-webkit-scrollbar { width: 0; }
+
+/* =========================================================
+   Full-screen "Now Playing" (Apple Music style)
+   Canvas (or the moving cover) fills the screen, sharp; a cover card
+   with progress, title and artist floats centre-left.
+   ========================================================= */
+#lg-np {
+  position: fixed;
+  left: 7vw;
+  top: 50%;
+  width: min(36vh, 400px);
+  z-index: 40;
+  pointer-events: none;
+  color: #fff;
+  font-family: var(--lg-font);
+  opacity: 0;
+  transform: translateY(-46%) scale(0.97);
+  transition: opacity 0.5s var(--lg-ease), transform 0.6s var(--lg-ease);
+}
+body.lg-full #lg-np { opacity: 1; transform: translateY(-50%) scale(1); }
+.lg-np-art {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+}
+.lg-np-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lg-np-bar {
+  margin-top: 22px;
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.22);
+}
+.lg-np-bar i {
+  display: block;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.85);
+  transform-origin: left;
+  transform: scaleX(0);
+  will-change: transform;
+}
+.lg-np-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+.lg-np-title {
+  margin-top: 14px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lg-np-artist {
+  margin-top: 2px;
+  font-size: 17px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lg-np .lg-np-title, #lg-np .lg-np-artist, #lg-np .lg-np-times { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35); }
+
+/* Full screen: only the scene + card. Spotify's track text over the art
+   and the glass boxes go away; the controls still appear on mouse move. */
+body.lg-full .Root__cinema-view section,
+body.lg-full .Root__cinema-view [class*="main-nowPlayingView-section"] {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+/* Sharper scene in full screen: lighter vignette */
+body.lg-full.lg-canvas .lg-tint {
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.35), transparent 45%),
+              linear-gradient(to bottom, transparent 70%, rgba(0, 0, 0, 0.45));
+}
+
+/* Smoothness: keep the video on its own GPU layer, and blur it cheaply */
+#lg-video { will-change: opacity, transform; transform: translateZ(0); backface-visibility: hidden; }
+body.lg-lyrics.lg-canvas #lg-video { filter: blur(5px) brightness(0.55) saturate(1.2); transform: translateZ(0) scale(1.06); }
+
+/* Playlist pages: no colour band behind the play/shuffle row (old + new
+   "seamless gradient" versions); album colours run straight through */
+.main-actionBarBackground-background,
+[class*="actionBarBackground-background"],
+[data-seamless-gradient] {
+  display: none !important;
+}
+
+/* =========================================================
+   Spicy Lyrics: clean, minimal now-playing card
+   ========================================================= */
+/* no big heart on the cover */
+#SpicyLyricsPage .MediaBox .Heart { display: none !important; }
+
+/* cover: softer rounded card, barely dims on hover */
+#SpicyLyricsPage .NowBar .MediaBox,
+#SpicyLyricsPage .NowBar .MediaImageContainer {
+  border-radius: 16px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.15) !important;
+}
+#SpicyLyricsPage .NowBar .MediaBox:hover { --ArtworkBrightness: 0.72 !important; }
+
+/* top buttons: small, quiet glass pill */
+#SpicyLyricsPage .MediaContent .ViewControls {
+  transform: scale(0.82);
+  background: rgba(30, 30, 34, 0.35) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 0.5px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 999px !important;
+}
+#SpicyLyricsPage .MediaContent .ViewControl { opacity: 0.85; transition: opacity 0.2s, background 0.2s; }
+#SpicyLyricsPage .MediaContent .ViewControl:hover { opacity: 1; }
+
+/* playback row: slimmer, with a soft shadow instead of chunky shapes */
+#SpicyLyricsPage .MediaContent .PlaybackControls { transform: scale(0.85); filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.35)); }
+#SpicyLyricsPage .MediaContent .PlaybackControl:not(.PlayStateToggle) { opacity: 0.8; }
+#SpicyLyricsPage .MediaContent .PlaybackControl:hover { opacity: 1; }
+
+/* volume: thin glass line */
+#SpicyLyricsPage .MediaContent .VolumeControl {
+  transform: none;
+  background: rgba(255, 255, 255, 0.18) !important;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+#SpicyLyricsPage .MediaContent .VolumeFill { background: rgba(255, 255, 255, 0.85) !important; }
+
+/* progress: thin white bar, Apple-style times */
+#SpicyLyricsPage .Timeline .SliderBar {
+  --SliderColor: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.2) !important;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.85) calc(var(--SliderProgress, 0) * 100%), transparent 0) !important;
+  height: 5px !important;
+  border-radius: 3px !important;
+}
+#SpicyLyricsPage .Timeline .SliderBar > *:not(.Handle) { background: transparent !important; }
+#SpicyLyricsPage .Timeline .Handle { opacity: 0; transition: opacity 0.2s; }
+#SpicyLyricsPage .Timeline:hover .Handle { opacity: 1; }
+#SpicyLyricsPage .Timeline .Time {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: rgba(255, 255, 255, 0.55) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* title + artist: calmer sizes */
+#SpicyLyricsPage .Metadata .SongName { font-weight: 700 !important; letter-spacing: -0.01em; }
+#SpicyLyricsPage .Metadata .Artists { font-weight: 500 !important; color: rgba(255, 255, 255, 0.6) !important; }
+
+/* Spicy Lyrics controls: hover-only on the cover, short-lived (theme.js) */
+#SpicyLyricsPage .MediaBox .MediaContent {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 0.25s ease !important;
+}
+body.lg-sl-ui #SpicyLyricsPage .MediaBox .MediaContent { opacity: 1 !important; pointer-events: auto; }
+#SpicyLyricsPage .NowBar .MediaBox,
+#SpicyLyricsPage .NowBar .MediaBox:hover { --ArtworkBrightness: 1 !important; }
+body.lg-sl-ui #SpicyLyricsPage .NowBar .MediaBox { --ArtworkBrightness: 0.75 !important; }
+/* keep the cover clickable to wake the controls */
+#SpicyLyricsPage .MediaBox .MediaContent * { pointer-events: inherit; }
+
+/* Same type + glass as the rest of the app */
+#SpicyLyricsPage, #SpicyLyricsPage * { font-family: var(--lg-font) !important; }
+#SpicyLyricsPage button, #SpicyLyricsPage [class*="Toggle"]:not(.PlaybackControl) {
+  border-radius: 999px;
+}
+
+/* "+" add-to-playlist button (Spicy Lyrics title block) + its menu */
+#SpicyLyricsPage .NowBar .Metadata { position: relative; }
+#lg-add-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+  z-index: 5;
+}
+#lg-add-btn:hover { background: rgba(255, 255, 255, 0.22); }
+#lg-add-btn:active { transform: translateY(-50%) scale(0.92); }
+#SpicyLyricsPage .Metadata .SongName, #SpicyLyricsPage .Metadata .Artists { padding-right: 44px; }
+
+#lg-add-menu {
+  position: fixed;
+  z-index: 9999;
+  width: 280px;
+  max-height: 360px;
+  display: flex; flex-direction: column;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--lg-menu-tint, rgba(30, 30, 34, 0.62));
+  -webkit-backdrop-filter: var(--lg-menu-blur, blur(48px) saturate(200%));
+  backdrop-filter: var(--lg-menu-blur, blur(48px) saturate(200%));
+  border: 0.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 20px 50px rgba(0, 0, 0, 0.45);
+  font-family: var(--lg-font);
+  color: #fff;
+  animation: lg-pop-in 0.18s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes lg-pop-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.lg-add-head { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.55); padding: 6px 10px 8px; }
+.lg-add-list { overflow-y: auto; scrollbar-width: none; }
+.lg-add-list::-webkit-scrollbar { display: none; }
+.lg-add-row {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0; border-radius: 12px;
+  background: transparent;
+  color: #fff; font: 500 14px var(--lg-font); text-align: left;
+  cursor: pointer;
+}
+.lg-add-row:hover { background: rgba(255, 255, 255, 0.12); }
+.lg-add-row span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-add-art { flex: none; width: 34px; height: 34px; border-radius: 7px; background: rgba(255, 255, 255, 0.1) center / cover; }
+.lg-add-liked { display: grid; place-items: center; background: linear-gradient(135deg, #fa2d48, #a24bff); font-size: 15px; }
+.lg-add-empty { padding: 10px; color: rgba(255, 255, 255, 0.55); font-size: 13px; }
+
+/* =========================================================
+   Artist pages: hero photo fades in on open, melts into the backdrop
+   at the bottom, and fades away as you scroll (no solid colour block)
+   ========================================================= */
+[data-testid="background-image"] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 50%, transparent 100%);
+  opacity: var(--lg-hero, 1) !important;
+  transition: opacity 0.12s linear;
+  animation: lg-hero-in 0.7s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes lg-hero-in { from { opacity: 0; transform: scale(1.03); } }
+/* Spotify's colour wash that grows as you scroll, and the overscroll fill */
+.venMPE3QitySGonlITLf,
+.AE3dcjFNJ9068_vrnLB6,
+[data-testid="overscroll-background"] { background: transparent !important; opacity: 0 !important; }
+
+/* Spicy Lyrics never gets its cover hidden by the theme */
+#SpicyLyricsPage .lg-cover-hide { opacity: 1 !important; pointer-events: auto !important; }
+
+/* No outline/shadow of our own on Spicy Lyrics' cover box: when Spicy
+   shows the Canvas instead of the cover, the box would be an empty square */
+#SpicyLyricsPage .NowBar .MediaBox,
+#SpicyLyricsPage .NowBar .MediaImageContainer {
+  box-shadow: none !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background-color: transparent !important;
+}
+
+/* Song-list header row once it sticks under the top bar: glass, so the
+   rows scrolling beneath don't show through the column names */
+.iPo4a2lbrsxW9Iedav3h.main-trackList-trackListHeader {
+  background: rgba(28, 28, 30, 0.55) !important;
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  border-bottom: 1px solid var(--lg-stroke) !important;
+  box-shadow: none !important;
+}

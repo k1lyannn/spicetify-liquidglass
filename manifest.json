@@ -1,0 +1,13 @@
+[
+  {
+    "name": "LiquidGlass",
+    "description": "Apple Music-inspired Liquid Glass look: see-through glass panels, a living album-colour background, Canvas behind lyrics, glass menus and a clean full-screen player.",
+    "preview": "screenshots/preview.png",
+    "readme": "README.md",
+    "usercss": "LiquidGlass/user.css",
+    "schemes": "LiquidGlass/color.ini",
+    "include": ["https://raw.githubusercontent.com/k1lyannn/spicetify-liquidglass/main/LiquidGlass/theme.js"],
+    "authors": [{ "name": "k1lyannn", "url": "https://github.com/k1lyannn" }],
+    "tags": ["dark", "glass", "translucent", "apple", "animated"]
+  }
+]
