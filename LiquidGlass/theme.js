@@ -642,10 +642,12 @@
 //   while Spotify rebuilds that page after full screen, then cross-faded
 (function lgExits() {
   const sideGone = [];
-  let sideRect = null, mainRect = null, mainScroll = 0, lastPage = null, spicyStash = null;
+  let sideOpen = false, sideRect = null, mainRect = null, mainScroll = 0, lastPage = null, spicyStash = null;
   const keepRects = () => {
     const sb = document.querySelector(".Root__right-sidebar");
-    if (sb && sb.offsetWidth > 40) sideRect = sb.getBoundingClientRect();
+    const w = sb ? sb.offsetWidth : 0;
+    if (w >= 200) { sideRect = sb.getBoundingClientRect(); sideOpen = true; }
+    else if (w < 40) sideOpen = false;
     const mv = document.querySelector(".Root__main-view");
     if (mv) mainRect = mv.getBoundingClientRect();
   };
@@ -685,7 +687,7 @@
         if (n.nodeType !== 1) return;
         if (n.id === "SpicyLyricsPage" || (n.querySelector && n.querySelector("#SpicyLyricsPage"))) { spicyRemoved = true; return; }
         // side panel content removed: candidate for a fade-out
-        if (sideRect && t.closest && t.closest(".Root__right-sidebar") && n.querySelectorAll && n.querySelectorAll("*").length > 20) sideGone.push(n);
+        if (sideOpen && sideRect && t.closest && t.closest(".Root__right-sidebar") && n.querySelectorAll && n.querySelectorAll("*").length > 20) sideGone.push(n);
         // a whole page left the main view: remember it
         if (t.closest && t.closest(".Root__main-view") && n.querySelectorAll && n.querySelectorAll("*").length > 60 && !(n.closest && n.closest("#SpicyLyricsPage"))) {
           lastPage = { node: n, scroll: mainScroll, rect: mainRect, at: performance.now() };
@@ -700,6 +702,8 @@
       requestAnimationFrame(() => {
         const sb = document.querySelector(".Root__right-sidebar");
         if (sb && sb.offsetWidth > 40) return; // just a re-render, panel still open
+        if (!sideOpen) return; // already closed: Spotify updating hidden content
+        sideOpen = false;
         const n = cands.sort((a, b) => b.querySelectorAll("*").length - a.querySelectorAll("*").length)[0];
         if (!n || n.isConnected) return;
         const g = ghost(n, rect, "lg-ghost-side");
