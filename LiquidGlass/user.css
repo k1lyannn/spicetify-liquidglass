@@ -816,3 +816,4 @@ body.lg-sl-ui #SpicyLyricsPage .NowBar .MediaBox { --ArtworkBrightness: 0.75 !im
 .Root__now-playing-bar button[aria-label*="Spicy" i],
 .Root__now-playing-bar button[title*="Spicy" i],
 .Root__now-playing-bar button[aria-label="Lyrics"] { display: none !important; }
+.Root__now-playing-bar .lg-spicy-btn { display: none !important; }

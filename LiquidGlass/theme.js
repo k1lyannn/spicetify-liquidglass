@@ -499,10 +499,35 @@
 
   // take over the miniplayer button before Spotify / Spicy Lyrics see the click
   document.addEventListener("click", (e) => {
-    const b = e.target.closest && e.target.closest('[data-testid="pip-toggle-button"], [data-testid="desktop-pip-button"]');
+    const b = e.target.closest && e.target.closest('[data-testid="pip-toggle-button"], [data-testid="desktop-pip-button"], .lg-popup-btn');
     if (!b) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     open();
+  }, true);
+})();
+
+// Player-bar buttons added by Spicy Lyrics have no stable class, only a
+// tooltip. Read it: "Spicy Popup Lyrics" opens our mini player instead,
+// the main Spicy Lyrics button is hidden.
+(function lgPlaybarButtons() {
+  const label = (b) => {
+    const t = b._tippy && b._tippy.props && b._tippy.props.content;
+    return (typeof t === "string" ? t : (t && t.textContent) || "") + " " + (b.getAttribute("aria-label") || "") + " " + (b.title || "");
+  };
+  function tag(b, text) {
+    if (/spicy/i.test(text)) b.classList.add(/popup/i.test(text) ? "lg-popup-btn" : "lg-spicy-btn");
+  }
+  setInterval(() => {
+    document.querySelectorAll(".Root__now-playing-bar button:not(.lg-popup-btn):not(.lg-spicy-btn)").forEach((b) => tag(b, label(b)));
+  }, 1000);
+  // fallback: read the tooltip that appears on hover
+  document.addEventListener("mouseover", (e) => {
+    const b = e.target.closest && e.target.closest(".Root__now-playing-bar button");
+    if (!b || b.classList.contains("lg-popup-btn") || b.classList.contains("lg-spicy-btn")) return;
+    setTimeout(() => {
+      const tip = [...document.querySelectorAll(".tippy-box, [role=tooltip]")].map((t) => t.textContent).join(" ");
+      tag(b, tip);
+    }, 450);
   }, true);
 })();
