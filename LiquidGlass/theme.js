@@ -391,6 +391,7 @@
     }
   }
 
+  window.lgAddApi = { playlists, addTo, like: (uri) => P.LibraryAPI.add({ uris: [uri] }), img, esc };
   let menu = null;
   const close = () => { if (menu) { menu.remove(); menu = null; } };
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
@@ -463,12 +464,13 @@
   H.listen(() => document.body.style.setProperty("--lg-hero", "1"));
 })();
 
-// Miniplayer button (player bar, bottom right): opens an Apple Music-style
-// mini player: cover, title, progress and controls over the blurred cover,
-// with a close button. Replaces Spotify's / Spicy Lyrics' lyrics popout.
+// Miniplayer button (player bar, bottom right): an Apple Music-style mini
+// player. Artwork fills the window; controls show while the mouse is over it
+// (and 2.5 s after). Drag the top strip to move it; drag any window edge to
+// reshape it freely (the edges are left to Windows so resizing feels native).
 (function lgMiniPlayer() {
   if (!(window.Spicetify && Spicetify.Player && Spicetify.Player.addEventListener)) { setTimeout(lgMiniPlayer, 500); return; }
-  if (!window.documentPictureInPicture) return; // keep Spotify's own player
+  if (!window.documentPictureInPicture) return;
 
   const icons = {
     prev: '<svg viewBox="0 0 24 24"><path d="M11 12 20 6v12zM3 12l8-6v12z" fill="currentColor"/></svg>',
@@ -476,52 +478,61 @@
     play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>',
     pause: '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/></svg>',
     close: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    add: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   };
-  // Apple Music mini player: the artwork fills the window; controls fade
-  // in over it on hover (title, scrubber, transport), like macOS Music.
   const css = `
     *{box-sizing:border-box;margin:0}
     html,body{height:100%;overflow:hidden;background:#000;color:#fff;
       font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;user-select:none}
     .bg{position:fixed;inset:-20%;background:center/cover;filter:blur(30px) saturate(1.6) brightness(.6)}
     .art{position:fixed;inset:0;display:grid;place-items:center}
-    .art img{width:100%;height:100%;object-fit:contain;transition:transform .4s cubic-bezier(.2,.8,.2,1),filter .3s}
-    body:hover .art img{filter:brightness(.82)}
+    .art img{width:100%;height:100%;object-fit:contain;transition:filter .3s}
+    body.show .art img{filter:brightness(.8)}
+    .drag{position:fixed;top:6px;left:44px;right:8px;height:30px;-webkit-app-region:drag;app-region:drag;z-index:2}
+    .drag:after{content:"";position:absolute;left:50%;top:9px;width:38px;height:5px;margin-left:-19px;border-radius:3px;
+      background:rgba(255,255,255,.55);opacity:0;transition:opacity .25s}
+    body.show .drag:after{opacity:1}
     .ov{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 14px 12px;
-      background:linear-gradient(to bottom,rgba(0,0,0,.45),transparent 28%,transparent 45%,rgba(0,0,0,.72));
-      opacity:0;transition:opacity .25s ease}
-    body:hover .ov,body.paused .ov{opacity:1}
-    .top{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;opacity:0;transition:opacity .25s}
-    body:hover .top{opacity:1}
+      background:linear-gradient(to bottom,rgba(0,0,0,.45),transparent 28%,transparent 42%,rgba(0,0,0,.75));
+      opacity:0;transition:opacity .3s ease}
+    body.show .ov,body.paused .ov{opacity:1}
+    .x{position:fixed;top:8px;left:8px;width:26px;height:26px;padding:6px;z-index:3;opacity:0;transition:opacity .3s,background .2s;
+      background:rgba(40,40,44,.5);backdrop-filter:blur(20px) saturate(180%);border:.5px solid rgba(255,255,255,.22)}
+    body.show .x{opacity:1}
+    .x:hover{background:rgba(60,60,66,.65)}
+    .x svg{width:100%;height:100%}
     .title{font-size:14px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgba(0,0,0,.4)}
     .artist{font-size:12px;font-weight:500;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
     .scrub{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:10px;font-weight:600;color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
     .bar{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden;cursor:pointer;transition:height .15s}
     .bar:hover{height:6px}
     .bar i{display:block;height:100%;background:rgba(255,255,255,.9);transform-origin:left;transform:scaleX(0)}
-    .ctl{display:flex;justify-content:center;align-items:center;gap:22px;margin-top:6px}
+    .ctl{position:relative;display:flex;justify-content:center;align-items:center;gap:22px;margin-top:6px}
     button{border:0;background:none;color:#fff;cursor:pointer;display:grid;place-items:center;padding:4px;border-radius:50%;transition:transform .12s,background .2s}
     button:active{transform:scale(.88)}
     .ctl button svg{width:24px;height:24px;filter:drop-shadow(0 1px 6px rgba(0,0,0,.35))}
     .ctl .pp svg{width:34px;height:34px}
-    .x{width:26px;height:26px;padding:6px;background:rgba(40,40,44,.5);backdrop-filter:blur(20px) saturate(180%);border:.5px solid rgba(255,255,255,.22)}
-    .x:hover{background:rgba(60,60,66,.65)}
-    .x svg{width:100%;height:100%}
-    body{-webkit-app-region:drag;app-region:drag}
-    button,.bar,.grip{-webkit-app-region:no-drag;app-region:no-drag}
-    .edge{position:fixed;z-index:3;-webkit-app-region:no-drag;app-region:no-drag}
-    .edge.r{top:0;right:0;width:14px;height:100%;cursor:ew-resize}
-    .edge.b{left:0;bottom:0;width:100%;height:14px;cursor:ns-resize}
-    .edge.rb{right:0;bottom:0;width:40px;height:40px;cursor:nwse-resize;z-index:4}
-    .edge.rb:before{content:"";position:absolute;right:7px;bottom:7px;width:11px;height:11px;opacity:0;transition:opacity .25s;
-      border-right:2.5px solid rgba(255,255,255,.85);border-bottom:2.5px solid rgba(255,255,255,.85);border-bottom-right-radius:4px}
-    body:hover .edge.rb:before{opacity:1}
-    .sz{display:flex;gap:6px}
-    .sz button{width:26px;height:26px;padding:0;font:600 16px/1 inherit;background:rgba(40,40,44,.5);backdrop-filter:blur(20px) saturate(180%);border:.5px solid rgba(255,255,255,.22)}
-    .sz button:hover{background:rgba(60,60,66,.65)}`;
+    .ctl .ad{position:absolute;right:0;width:30px;height:30px;padding:6px;background:rgba(255,255,255,.14);border:.5px solid rgba(255,255,255,.22);backdrop-filter:blur(20px)}
+    .ctl .ad svg{width:100%;height:100%}
+    .menu{position:fixed;left:10px;right:10px;bottom:10px;max-height:calc(100% - 50px);display:flex;flex-direction:column;padding:6px;
+      border-radius:16px;background:rgba(30,30,34,.72);backdrop-filter:blur(40px) saturate(200%);border:.5px solid rgba(255,255,255,.18);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 16px 40px rgba(0,0,0,.5);z-index:5;
+      opacity:0;transform:translateY(8px) scale(.98);pointer-events:none;transition:opacity .18s,transform .22s cubic-bezier(.2,.8,.2,1)}
+    .menu.open{opacity:1;transform:none;pointer-events:auto}
+    .menu .hd{font-size:11px;font-weight:600;color:rgba(255,255,255,.55);padding:4px 8px 6px}
+    .menu .ls{overflow-y:auto;scrollbar-width:none}
+    .menu .row{display:flex;align-items:center;gap:9px;width:100%;padding:5px 6px;border-radius:10px;font:500 13px inherit;color:#fff;text-align:left;justify-content:flex-start}
+    .menu .row:hover{background:rgba(255,255,255,.12)}
+    .menu .row span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .menu .th{flex:none;width:28px;height:28px;border-radius:6px;background:rgba(255,255,255,.1) center/cover}
+    .menu .lk{display:grid;place-items:center;background:linear-gradient(135deg,#fa2d48,#a24bff);font-size:13px}
+    .toast{position:fixed;left:50%;top:12px;transform:translate(-50%,-6px);padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;
+      background:rgba(30,30,34,.7);backdrop-filter:blur(20px);border:.5px solid rgba(255,255,255,.2);opacity:0;transition:opacity .2s,transform .25s;z-index:6;white-space:nowrap}
+    .toast.on{opacity:1;transform:translate(-50%,0)}`;
 
   let pip = null, timer = 0;
   const meta = () => { const d = Spicetify.Player.data; const it = d && (d.item || d.track); return (it && it.metadata) || {}; };
+  const uriNow = () => { const d = Spicetify.Player.data; const it = d && (d.item || d.track); return it && it.uri; };
   const cover = (m) => { let u = m.image_xlarge_url || m.image_large_url || m.image_url || ""; if (u.startsWith("spotify:image:")) u = "https://i.scdn.co/image/" + u.slice(14); return u; };
   const mmss = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
 
@@ -538,42 +549,59 @@
       '<div class="scrub"><span class="t1"></span><div class="bar"><i></i></div><span class="t2"></span></div>' +
       '<div class="ctl"><button class="pv" title="Previous">' + icons.prev + '</button>' +
       '<button class="pp" title="Play/Pause"></button>' +
-      '<button class="nx" title="Next">' + icons.next + '</button></div></div>' +
-      '<div class="top"><button class="x" title="Close">' + icons.close + '</button>' +
-      '<div class="sz"><button class="sm" title="Smaller">&minus;</button><button class="lg" title="Bigger">+</button></div></div>' +
-      '<div class="edge r"></div><div class="edge b"></div><div class="edge rb" title="Drag to resize"></div>';
+      '<button class="nx" title="Next">' + icons.next + '</button>' +
+      '<button class="ad" title="Add to playlist">' + icons.add + '</button></div></div>' +
+      '<div class="drag" title="Drag to move"></div>' +
+      '<button class="x" title="Close">' + icons.close + '</button>' +
+      '<div class="menu"><div class="hd">Add to playlist</div><div class="ls"></div></div><div class="toast"></div>';
     const $ = (s) => d.querySelector(s);
-    $(".x").onclick = () => pip && pip.close();
-    // resizing: drag the right edge, bottom edge or corner, or use - / +.
-    // Each move sets the absolute size, so a dropped frame never drifts.
+    const B = d.body;
+
+    // controls: visible while the mouse moves anywhere in the window, then 2.5 s more
+    let hide = 0;
+    const show = (ms) => { B.classList.add("show"); clearTimeout(hide); hide = setTimeout(() => { if (!$(".menu").classList.contains("open")) B.classList.remove("show"); }, ms); };
+    d.addEventListener("mousemove", () => show(2500));
+    d.addEventListener("mousedown", () => show(2500));
+    d.documentElement.addEventListener("mouseleave", () => show(1200));
+
     const save = () => { localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight; };
-    const clampSz = (v) => Math.max(200, Math.min(900, Math.round(v)));
-    d.querySelectorAll(".edge").forEach((h) => h.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      h.setPointerCapture(e.pointerId);
-      const sx = e.screenX, sy = e.screenY, w0 = pip.outerWidth, h0 = pip.outerHeight;
-      const doX = !h.classList.contains("b"), doY = !h.classList.contains("r");
-      let raf = 0, nx = 0, ny = 0;
-      const move = (ev) => {
-        nx = ev.screenX; ny = ev.screenY;
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = 0;
-          try { pip.resizeTo(doX ? clampSz(w0 + nx - sx) : w0, doY ? clampSz(h0 + ny - sy) : h0); } catch (err) {}
-        });
-      };
-      const up = () => { h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); save(); };
-      h.addEventListener("pointermove", move);
-      h.addEventListener("pointerup", up);
-    }));
-    const step = (k) => { try { const n = clampSz(Math.max(pip.outerWidth, pip.outerHeight) * k); pip.resizeTo(n, n); } catch (err) {} setTimeout(save, 100); };
-    $(".sm").onclick = () => step(0.8);
-    $(".lg").onclick = () => step(1.25);
-    pip.addEventListener("resize", () => { localStorage.lgMiniW = pip.innerWidth; localStorage.lgMiniH = pip.innerHeight; });
+    pip.addEventListener("resize", save);
+
+    $(".x").onclick = () => pip && pip.close();
     $(".pv").onclick = () => Spicetify.Player.back();
     $(".pp").onclick = () => { Spicetify.Player.togglePlay(); setTimeout(draw, 120); };
     $(".nx").onclick = () => Spicetify.Player.next();
     $(".bar").onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); Spicetify.Player.seek((e.clientX - r.left) / r.width); };
+
+    // add to playlist
+    let toastT = 0;
+    const toast = (t) => { const el = $(".toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 1600); };
+    const menu = $(".menu");
+    const closeMenu = () => menu.classList.remove("open");
+    $(".ad").onclick = async (e) => {
+      e.stopPropagation();
+      if (menu.classList.contains("open")) return closeMenu();
+      const A = window.lgAddApi;
+      if (!A) return;
+      const ls = $(".ls");
+      ls.innerHTML = '<div class="hd">Loading…</div>';
+      menu.classList.add("open");
+      let list = [];
+      try { list = await A.playlists(); } catch (err) {}
+      ls.innerHTML = '<button class="row" data-liked="1"><span class="th lk">&#9829;</span><span>Liked Songs</span></button>' +
+        list.map((p) => '<button class="row" data-uri="' + A.esc(p.uri) + '"><span class="th" style="background-image:url(&quot;' +
+          A.esc(A.img(p.images && p.images[0] && p.images[0].url)) + '&quot;)"></span><span>' + A.esc(p.name) + "</span></button>").join("");
+      ls.querySelectorAll(".row").forEach((r) => r.onclick = async () => {
+        const name = r.textContent.replace("\u2665", "").trim(), uri = uriNow();
+        closeMenu();
+        if (!uri) return;
+        try { if (r.dataset.liked) await A.like(uri); else await A.addTo(r.dataset.uri, uri); toast("Added to " + name); }
+        catch (err) { toast("Couldn't add"); }
+      });
+    };
+    d.addEventListener("mousedown", (e) => { if (!menu.contains(e.target) && !e.target.closest(".ad")) closeMenu(); });
+    d.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+
     let art = null, playing = null;
     function draw() {
       if (!pip) return;
@@ -585,14 +613,14 @@
       $(".bar i").style.transform = "scaleX(" + Math.min(pos / dur, 1) + ")";
       $(".t1").textContent = mmss(pos); $(".t2").textContent = "-" + mmss(dur - pos);
       const p = Spicetify.Player.isPlaying();
-      if (p !== playing) { playing = p; $(".pp").innerHTML = p ? icons.pause : icons.play; d.body.classList.toggle("paused", !p); }
+      if (p !== playing) { playing = p; $(".pp").innerHTML = p ? icons.pause : icons.play; B.classList.toggle("paused", !p); }
     }
     draw();
+    show(2500);
     timer = setInterval(draw, 250);
     pip.addEventListener("pagehide", () => { clearInterval(timer); pip = null; });
   }
 
-  // take over the miniplayer button before Spotify / Spicy Lyrics see the click
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest('[data-testid="pip-toggle-button"], [data-testid="desktop-pip-button"], .lg-popup-btn');
     if (!b) return;
@@ -600,6 +628,92 @@
     e.stopImmediatePropagation();
     open();
   }, true);
+})();
+
+// Smooth exits. Spotify removes things instantly; we keep a detached copy of
+// what was removed and fade it out on top:
+// - the side panel (Now Playing / queue) when you hide it
+// - the page you were on when Spicy Lyrics' full screen opened: shown again
+//   while Spotify rebuilds that page after full screen, then cross-faded
+(function lgExits() {
+  const sideGone = [];
+  let sideRect = null, mainRect = null, mainScroll = 0, lastPage = null, spicyStash = null;
+  const keepRects = () => {
+    const sb = document.querySelector(".Root__right-sidebar");
+    if (sb && sb.offsetWidth > 40) sideRect = sb.getBoundingClientRect();
+    const mv = document.querySelector(".Root__main-view");
+    if (mv) mainRect = mv.getBoundingClientRect();
+  };
+  setInterval(keepRects, 400);
+  addEventListener("resize", keepRects);
+  document.addEventListener("scroll", (e) => {
+    const el = e.target;
+    if (el instanceof Element && el.closest(".Root__main-view") && !el.closest("#SpicyLyricsPage")) mainScroll = el.scrollTop;
+  }, true);
+
+  function ghost(node, rect, cls, scroll) {
+    const g = document.createElement("div");
+    g.className = "lg-ghost " + cls;
+    Object.assign(g.style, { left: rect.left + "px", top: rect.top + "px", width: rect.width + "px", height: rect.height + "px" });
+    const inner = document.createElement("div");
+    inner.className = "lg-ghost-inner";
+    if (scroll) inner.style.transform = "translateY(" + -scroll + "px)";
+    inner.append(node);
+    g.append(inner);
+    document.body.append(g);
+    return g;
+  }
+  const fadeOut = (g, ms) => { g.classList.add("out"); setTimeout(() => g.remove(), ms + 50); };
+
+  new MutationObserver((recs) => {
+    let spicyAdded = false, spicyRemoved = false;
+    for (const r of recs) {
+      const t = r.target;
+      r.removedNodes.forEach((n) => {
+        if (n.nodeType !== 1) return;
+        if (n.id === "SpicyLyricsPage" || (n.querySelector && n.querySelector("#SpicyLyricsPage"))) { spicyRemoved = true; return; }
+        // side panel content removed: candidate for a fade-out
+        if (sideRect && t.closest && t.closest(".Root__right-sidebar") && n.querySelectorAll && n.querySelectorAll("*").length > 20) sideGone.push(n);
+        // a whole page left the main view: remember it
+        if (t.closest && t.closest(".Root__main-view") && n.querySelectorAll && n.querySelectorAll("*").length > 60 && !(n.closest && n.closest("#SpicyLyricsPage"))) {
+          lastPage = { node: n, scroll: mainScroll, rect: mainRect, at: performance.now() };
+        }
+      });
+      r.addedNodes.forEach((n) => {
+        if (n.nodeType === 1 && (n.id === "SpicyLyricsPage" || (n.querySelector && n.querySelector("#SpicyLyricsPage")))) spicyAdded = true;
+      });
+    }
+    if (sideGone.length) {
+      const cands = sideGone.splice(0), rect = sideRect;
+      requestAnimationFrame(() => {
+        const sb = document.querySelector(".Root__right-sidebar");
+        if (sb && sb.offsetWidth > 40) return; // just a re-render, panel still open
+        const n = cands.sort((a, b) => b.querySelectorAll("*").length - a.querySelectorAll("*").length)[0];
+        if (!n || n.isConnected) return;
+        const g = ghost(n, rect, "lg-ghost-side");
+        requestAnimationFrame(() => fadeOut(g, 260));
+      });
+    }
+    if (spicyAdded && lastPage && performance.now() - lastPage.at < 1500) spicyStash = lastPage;
+    if (spicyRemoved && spicyStash) {
+      const st = spicyStash; spicyStash = null;
+      if (st.node.isConnected) return;
+      const mv = document.querySelector(".Root__main-view");
+      const rect = mv ? mv.getBoundingClientRect() : st.rect;
+      if (!rect) return;
+      const g = ghost(st.node, rect, "lg-ghost-main", st.scroll);
+      document.body.classList.add("lg-return", "lg-has-ghost");
+      const start = performance.now();
+      (function wait() {
+        const page = document.querySelector(".Root__main-view .main-view-container__scroll-node-child");
+        const imgs = page ? [...page.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth > 0).length : 0;
+        if ((page && page.offsetHeight > innerHeight * 0.7 && imgs >= 3) || performance.now() - start > 2500) {
+          document.body.classList.remove("lg-return", "lg-has-ghost");
+          fadeOut(g, 350);
+        } else setTimeout(wait, 80);
+      })();
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 })();
 
 // Player-bar buttons added by Spicy Lyrics have no stable class, only a
