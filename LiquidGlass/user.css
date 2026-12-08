@@ -817,3 +817,24 @@ body.lg-sl-ui #SpicyLyricsPage .NowBar .MediaBox { --ArtworkBrightness: 0.75 !im
 .Root__now-playing-bar button[title*="Spicy" i],
 .Root__now-playing-bar button[aria-label="Lyrics"] { display: none !important; }
 .Root__now-playing-bar .lg-spicy-btn { display: none !important; }
+
+/* =========================================================
+   Smoothness
+   ========================================================= */
+/* moving background pauses while scrolling or resizing (theme.js) */
+body.lg-scrolling .lg-stage i { animation-play-state: paused !important; }
+/* scrolling lists get their own GPU layer and paint ahead */
+.main-view-container__scroll-node,
+.main-view-container__scroll-node-child,
+[data-overlayscrollbars-viewport] { will-change: scroll-position; }
+.main-trackList-trackListRow { contain: layout paint; }
+/* loading cover squares: faint glass, not black */
+[data-testid="cover-art-placeholder"],
+.main-trackList-rowImage:not([src]) { background-color: rgba(255, 255, 255, 0.06) !important; }
+/* things the theme shows/hides fade quickly both ways */
+.Root__right-sidebar, .Root__globalNav > *, .Root__now-playing-bar, .Root__nav-bar {
+  transition: opacity 0.22s ease, background-color 0.3s ease !important;
+}
+/* page changes: short, soft cross-fade */
+::view-transition-group(*) { animation-duration: 0.24s !important; }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.2s !important; }

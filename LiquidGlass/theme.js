@@ -269,6 +269,19 @@
   updateArt();
   setTimeout(updateArt, 1500);
   setInterval(tick, 700);
+  // react at once when cinema / full screen opens or closes, instead of
+  // waiting for the next 700 ms check (that delay made the playlist pop back late)
+  let lastCinema = null, mq = 0;
+  new MutationObserver(() => {
+    if (mq) return;
+    mq = requestAnimationFrame(() => {
+      mq = 0;
+      const c = !!document.querySelector(".Root__cinema-view");
+      if (c !== lastCinema) { lastCinema = c; tick(); setTimeout(tick, 120); setTimeout(tick, 400); }
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("fullscreenchange", () => { tick(); setTimeout(tick, 150); });
+  addEventListener("resize", () => setTimeout(tick, 60));
 })();
 
 
@@ -397,6 +410,10 @@
     const el = e.target;
     if (!(el instanceof Element) || !el.closest(".Root__main-view")) return;
     top = el.scrollTop;
+    // pause the moving background while scrolling: frees the GPU so rows draw in time
+    document.body.classList.add("lg-scrolling");
+    clearTimeout(lgHeroScroll.t);
+    lgHeroScroll.t = setTimeout(() => document.body.classList.remove("lg-scrolling"), 180);
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
