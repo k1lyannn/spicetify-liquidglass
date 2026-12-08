@@ -410,3 +410,99 @@
   if (!H) { setTimeout(lgHeroReset, 500); return; }
   H.listen(() => document.body.style.setProperty("--lg-hero", "1"));
 })();
+
+// Miniplayer button (player bar, bottom right): opens an Apple Music-style
+// mini player: cover, title, progress and controls over the blurred cover,
+// with a close button. Replaces Spotify's / Spicy Lyrics' lyrics popout.
+(function lgMiniPlayer() {
+  if (!(window.Spicetify && Spicetify.Player && Spicetify.Player.addEventListener)) { setTimeout(lgMiniPlayer, 500); return; }
+  if (!window.documentPictureInPicture) return; // keep Spotify's own player
+
+  const icons = {
+    prev: '<svg viewBox="0 0 24 24"><path d="M11 12 20 6v12zM3 12l8-6v12z" fill="currentColor"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M13 12 4 18V6zm8 0-8 6V6z" fill="currentColor"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/></svg>',
+    close: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  };
+  const css = `
+    *{box-sizing:border-box;margin:0}
+    html,body{height:100%;overflow:hidden;background:#111;color:#fff;
+      font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;user-select:none}
+    .bg{position:fixed;inset:-30%;background:center/cover;filter:blur(40px) saturate(1.8) brightness(.7);transform:scale(1.2);transition:background-image .6s}
+    .tint{position:fixed;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.45))}
+    .wrap{position:relative;height:100%;display:flex;flex-direction:column;padding:6vmin 7vmin 5vmin}
+    .art{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center}
+    .art img{max-width:100%;max-height:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;
+      box-shadow:0 14px 40px rgba(0,0,0,.45),0 0 0 .5px rgba(255,255,255,.15)}
+    .meta{margin-top:5vmin}
+    .title{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .artist{font-size:13px;color:rgba(255,255,255,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+    .bar{margin-top:10px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;cursor:pointer}
+    .bar i{display:block;height:100%;background:rgba(255,255,255,.85);transform-origin:left;transform:scaleX(0)}
+    .times{display:flex;justify-content:space-between;font-size:10px;font-weight:600;color:rgba(255,255,255,.5);margin-top:4px;font-variant-numeric:tabular-nums}
+    .ctl{display:flex;justify-content:center;align-items:center;gap:9vmin;margin-top:6px}
+    button{border:0;background:none;color:#fff;cursor:pointer;display:grid;place-items:center;padding:4px;border-radius:50%;transition:transform .12s,opacity .2s}
+    button:active{transform:scale(.88)}
+    .ctl button svg{width:26px;height:26px}
+    .ctl .pp svg{width:34px;height:34px}
+    .x{position:fixed;top:8px;left:8px;width:28px;height:28px;padding:6px;z-index:2;
+      background:rgba(30,30,34,.45);backdrop-filter:blur(20px);border:.5px solid rgba(255,255,255,.2);opacity:0}
+    .x svg{width:100%;height:100%}
+    body:hover .x{opacity:1}`;
+
+  let pip = null, timer = 0;
+  const meta = () => { const d = Spicetify.Player.data; const it = d && (d.item || d.track); return (it && it.metadata) || {}; };
+  const cover = (m) => { let u = m.image_xlarge_url || m.image_large_url || m.image_url || ""; if (u.startsWith("spotify:image:")) u = "https://i.scdn.co/image/" + u.slice(14); return u; };
+  const mmss = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+
+  async function open() {
+    if (pip) { pip.close(); return; }
+    try { pip = await documentPictureInPicture.requestWindow({ width: 300, height: 400 }); }
+    catch (e) { pip = null; return; }
+    const d = pip.document;
+    d.title = "LiquidGlass";
+    const st = d.createElement("style"); st.textContent = css; d.head.append(st);
+    d.body.innerHTML =
+      '<div class="bg"></div><div class="tint"></div>' +
+      '<button class="x" title="Close">' + icons.close + '</button>' +
+      '<div class="wrap"><div class="art"><img alt=""></div>' +
+      '<div class="meta"><div class="title"></div><div class="artist"></div></div>' +
+      '<div class="bar"><i></i></div><div class="times"><span></span><span></span></div>' +
+      '<div class="ctl"><button class="pv" title="Previous">' + icons.prev + '</button>' +
+      '<button class="pp" title="Play/Pause"></button>' +
+      '<button class="nx" title="Next">' + icons.next + '</button></div></div>';
+    const $ = (s) => d.querySelector(s);
+    $(".x").onclick = () => pip && pip.close();
+    $(".pv").onclick = () => Spicetify.Player.back();
+    $(".pp").onclick = () => { Spicetify.Player.togglePlay(); setTimeout(draw, 120); };
+    $(".nx").onclick = () => Spicetify.Player.next();
+    $(".bar").onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); Spicetify.Player.seek((e.clientX - r.left) / r.width); };
+    let art = null, playing = null;
+    function draw() {
+      if (!pip) return;
+      const m = meta(), u = cover(m);
+      if (u !== art) { art = u; $(".art img").src = u; $(".bg").style.backgroundImage = u ? 'url("' + u + '")' : "none"; }
+      $(".title").textContent = m.title || "";
+      $(".artist").textContent = m.artist_name || "";
+      const pos = Spicetify.Player.getProgress() || 0, dur = Spicetify.Player.getDuration() || 1;
+      $(".bar i").style.transform = "scaleX(" + Math.min(pos / dur, 1) + ")";
+      const [a, b] = d.querySelectorAll(".times span");
+      a.textContent = mmss(pos); b.textContent = "-" + mmss(dur - pos);
+      const p = Spicetify.Player.isPlaying();
+      if (p !== playing) { playing = p; $(".pp").innerHTML = p ? icons.pause : icons.play; }
+    }
+    draw();
+    timer = setInterval(draw, 250);
+    pip.addEventListener("pagehide", () => { clearInterval(timer); pip = null; });
+  }
+
+  // take over the miniplayer button before Spotify / Spicy Lyrics see the click
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest('[data-testid="pip-toggle-button"], [data-testid="desktop-pip-button"]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    open();
+  }, true);
+})();

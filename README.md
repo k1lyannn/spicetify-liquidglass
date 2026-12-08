@@ -20,6 +20,7 @@ I made it for myself because I wanted Spotify to match the translucent look I ha
 - Artist pages: the header photo fades in and fades out as you scroll
 - Playlist colour bands blend into the album colours instead of clashing
 - Full-screen mode shows a cover card with progress, title and artist
+- The miniplayer button opens a small Apple Music-style player (cover, progress, controls)
 - If you use [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics): hover-only controls, no big heart, thin progress bar, and a + button to add the song to one of your playlists
 - Two colour schemes: `dark` (red accent) and `blue`
 
