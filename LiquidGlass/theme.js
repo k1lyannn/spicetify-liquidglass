@@ -425,31 +425,36 @@
     pause: '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/></svg>',
     close: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   };
+  // Apple Music mini player: the artwork fills the window; controls fade
+  // in over it on hover (title, scrubber, transport), like macOS Music.
   const css = `
     *{box-sizing:border-box;margin:0}
-    html,body{height:100%;overflow:hidden;background:#111;color:#fff;
+    html,body{height:100%;overflow:hidden;background:#000;color:#fff;
       font-family:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;user-select:none}
-    .bg{position:fixed;inset:-30%;background:center/cover;filter:blur(40px) saturate(1.8) brightness(.7);transform:scale(1.2);transition:background-image .6s}
-    .tint{position:fixed;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.45))}
-    .wrap{position:relative;height:100%;display:flex;flex-direction:column;padding:6vmin 7vmin 5vmin}
-    .art{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center}
-    .art img{max-width:100%;max-height:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;
-      box-shadow:0 14px 40px rgba(0,0,0,.45),0 0 0 .5px rgba(255,255,255,.15)}
-    .meta{margin-top:5vmin}
-    .title{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .artist{font-size:13px;color:rgba(255,255,255,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-    .bar{margin-top:10px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;cursor:pointer}
-    .bar i{display:block;height:100%;background:rgba(255,255,255,.85);transform-origin:left;transform:scaleX(0)}
-    .times{display:flex;justify-content:space-between;font-size:10px;font-weight:600;color:rgba(255,255,255,.5);margin-top:4px;font-variant-numeric:tabular-nums}
-    .ctl{display:flex;justify-content:center;align-items:center;gap:9vmin;margin-top:6px}
-    button{border:0;background:none;color:#fff;cursor:pointer;display:grid;place-items:center;padding:4px;border-radius:50%;transition:transform .12s,opacity .2s}
+    .bg{position:fixed;inset:-20%;background:center/cover;filter:blur(30px) saturate(1.6) brightness(.6)}
+    .art{position:fixed;inset:0;display:grid;place-items:center}
+    .art img{width:100%;height:100%;object-fit:contain;transition:transform .4s cubic-bezier(.2,.8,.2,1),filter .3s}
+    body:hover .art img{filter:brightness(.82)}
+    .ov{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 14px 12px;
+      background:linear-gradient(to bottom,rgba(0,0,0,.45),transparent 28%,transparent 45%,rgba(0,0,0,.72));
+      opacity:0;transition:opacity .25s ease}
+    body:hover .ov,body.paused .ov{opacity:1}
+    .top{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;opacity:0;transition:opacity .25s}
+    body:hover .top{opacity:1}
+    .title{font-size:14px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgba(0,0,0,.4)}
+    .artist{font-size:12px;font-weight:500;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+    .scrub{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:10px;font-weight:600;color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
+    .bar{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden;cursor:pointer;transition:height .15s}
+    .bar:hover{height:6px}
+    .bar i{display:block;height:100%;background:rgba(255,255,255,.9);transform-origin:left;transform:scaleX(0)}
+    .ctl{display:flex;justify-content:center;align-items:center;gap:22px;margin-top:6px}
+    button{border:0;background:none;color:#fff;cursor:pointer;display:grid;place-items:center;padding:4px;border-radius:50%;transition:transform .12s,background .2s}
     button:active{transform:scale(.88)}
-    .ctl button svg{width:26px;height:26px}
+    .ctl button svg{width:24px;height:24px;filter:drop-shadow(0 1px 6px rgba(0,0,0,.35))}
     .ctl .pp svg{width:34px;height:34px}
-    .x{position:fixed;top:8px;left:8px;width:28px;height:28px;padding:6px;z-index:2;
-      background:rgba(30,30,34,.45);backdrop-filter:blur(20px);border:.5px solid rgba(255,255,255,.2);opacity:0}
-    .x svg{width:100%;height:100%}
-    body:hover .x{opacity:1}`;
+    .x{width:26px;height:26px;padding:6px;background:rgba(40,40,44,.5);backdrop-filter:blur(20px) saturate(180%);border:.5px solid rgba(255,255,255,.22)}
+    .x:hover{background:rgba(60,60,66,.65)}
+    .x svg{width:100%;height:100%}`;
 
   let pip = null, timer = 0;
   const meta = () => { const d = Spicetify.Player.data; const it = d && (d.item || d.track); return (it && it.metadata) || {}; };
@@ -458,20 +463,19 @@
 
   async function open() {
     if (pip) { pip.close(); return; }
-    try { pip = await documentPictureInPicture.requestWindow({ width: 300, height: 400 }); }
+    try { pip = await documentPictureInPicture.requestWindow({ width: 320, height: 320 }); }
     catch (e) { pip = null; return; }
     const d = pip.document;
     d.title = "LiquidGlass";
     const st = d.createElement("style"); st.textContent = css; d.head.append(st);
     d.body.innerHTML =
-      '<div class="bg"></div><div class="tint"></div>' +
-      '<button class="x" title="Close">' + icons.close + '</button>' +
-      '<div class="wrap"><div class="art"><img alt=""></div>' +
-      '<div class="meta"><div class="title"></div><div class="artist"></div></div>' +
-      '<div class="bar"><i></i></div><div class="times"><span></span><span></span></div>' +
+      '<div class="bg"></div><div class="art"><img alt=""></div>' +
+      '<div class="ov"><div class="title"></div><div class="artist"></div>' +
+      '<div class="scrub"><span class="t1"></span><div class="bar"><i></i></div><span class="t2"></span></div>' +
       '<div class="ctl"><button class="pv" title="Previous">' + icons.prev + '</button>' +
       '<button class="pp" title="Play/Pause"></button>' +
-      '<button class="nx" title="Next">' + icons.next + '</button></div></div>';
+      '<button class="nx" title="Next">' + icons.next + '</button></div></div>' +
+      '<div class="top"><button class="x" title="Close">' + icons.close + '</button></div>';
     const $ = (s) => d.querySelector(s);
     $(".x").onclick = () => pip && pip.close();
     $(".pv").onclick = () => Spicetify.Player.back();
@@ -487,10 +491,9 @@
       $(".artist").textContent = m.artist_name || "";
       const pos = Spicetify.Player.getProgress() || 0, dur = Spicetify.Player.getDuration() || 1;
       $(".bar i").style.transform = "scaleX(" + Math.min(pos / dur, 1) + ")";
-      const [a, b] = d.querySelectorAll(".times span");
-      a.textContent = mmss(pos); b.textContent = "-" + mmss(dur - pos);
+      $(".t1").textContent = mmss(pos); $(".t2").textContent = "-" + mmss(dur - pos);
       const p = Spicetify.Player.isPlaying();
-      if (p !== playing) { playing = p; $(".pp").innerHTML = p ? icons.pause : icons.play; }
+      if (p !== playing) { playing = p; $(".pp").innerHTML = p ? icons.pause : icons.play; d.body.classList.toggle("paused", !p); }
     }
     draw();
     timer = setInterval(draw, 250);
