@@ -663,6 +663,13 @@
     document.body.append(g);
     return g;
   }
+  let ghostNow = null;
+  function killGhost(soft) {
+    const g = ghostNow; ghostNow = null;
+    document.body.classList.remove("lg-return", "lg-has-ghost");
+    if (g) { if (soft) fadeOut(g, 350); else g.remove(); }
+  }
+  document.addEventListener("fullscreenchange", () => killGhost());
   const fadeOut = (g, ms) => { g.classList.add("out"); setTimeout(() => g.remove(), ms + 50); };
 
   new MutationObserver((recs) => {
@@ -695,23 +702,29 @@
       });
     }
     if (spicyAdded && lastPage && performance.now() - lastPage.at < 1500) spicyStash = lastPage;
+    if (spicyAdded && ghostNow) killGhost();
     if (spicyRemoved && spicyStash) {
-      const st = spicyStash; spicyStash = null;
-      if (st.node.isConnected) return;
-      const mv = document.querySelector(".Root__main-view");
-      const rect = mv ? mv.getBoundingClientRect() : st.rect;
-      if (!rect) return;
-      const g = ghost(st.node, rect, "lg-ghost-main", st.scroll);
-      document.body.classList.add("lg-return", "lg-has-ghost");
-      const start = performance.now();
-      (function wait() {
-        const page = document.querySelector(".Root__main-view .main-view-container__scroll-node-child");
-        const imgs = page ? [...page.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth > 0).length : 0;
-        if ((page && page.offsetHeight > innerHeight * 0.7 && imgs >= 3) || performance.now() - start > 2500) {
-          document.body.classList.remove("lg-return", "lg-has-ghost");
-          fadeOut(g, 350);
-        } else setTimeout(wait, 80);
-      })();
+      // Spicy re-mounts its page when switching to/from full screen: only treat
+      // it as "closed" if it is still gone a moment later
+      setTimeout(() => {
+        if (!spicyStash || document.getElementById("SpicyLyricsPage") || document.fullscreenElement) return;
+        const st = spicyStash; spicyStash = null;
+        if (st.node.isConnected) return;
+        const mv = document.querySelector(".Root__main-view");
+        const rect = mv ? mv.getBoundingClientRect() : st.rect;
+        if (!rect || rect.width < 200) return;
+        const g = ghost(st.node, rect, "lg-ghost-main", st.scroll);
+        ghostNow = g;
+        document.body.classList.add("lg-return", "lg-has-ghost");
+        const start = performance.now();
+        (function wait() {
+          if (ghostNow !== g) return;
+          const page = document.querySelector(".Root__main-view .main-view-container__scroll-node-child");
+          const imgs = page ? [...page.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth > 0).length : 0;
+          if ((page && page.offsetHeight > innerHeight * 0.7 && imgs >= 3) || performance.now() - start > 2000) killGhost(true);
+          else setTimeout(wait, 80);
+        })();
+      }, 120);
     }
   }).observe(document.body, { childList: true, subtree: true });
 })();
